@@ -53,7 +53,7 @@ status           0.0
 channel          0.0
 
 ## Clean Subscribers
-The original subscriber data set contains 2,145 rows
+The original subscriber data set contains 2415 rows
 I removed duplicated 15 rows,  remaining are 2400 rows.
 I standardised the city names by trimming the spaces, changing the text to lower case and mapping the city names to the required format.
 Standardised the auto_renew values to Yes or No.
@@ -200,7 +200,7 @@ Not Churned (0)  1886  78.58%
 The cleaned subscriber and recharge datasets from Part A were used to create three additional recharge features.
 
 The following features were calculated:
-'_success_6m'--Number of successful recharges for each subscriber 
+'n_success_6m'----successful recharges for each subscriber 
 'n_failed_6m'  ---Number of failed recharges for each subscriber
 'recency_days'  ----Number of days from 2026-03-31 to the subscriber's last successful recharge
 Subscribers without recharge records were assigned 0 for both 'n_success_6m' and 'n_failed_6m'. Missing values in 'recency_days' were retained when a subscriber had no successful recharge.
@@ -398,7 +398,7 @@ Results:
 - CV F1 standard deviation: 0.061
 Logistic Regression had a lower standard deviation (0.035) compared to Random Forest (0.061). This means Logistic Regression gave more consistent F1 scores across the five folds.
 
-## ## Task 6 — Choose the alert threshold by cost, then evaluate once on the test set
+##  Task 6 — Choose the alert threshold by cost, then evaluate once on the test set
 I tested prediction thresholds from 0.10 to 0.90 with an interval of 0.05 using the validation dataset.
 
 The business cost was calculated using the following rules:
@@ -486,7 +486,7 @@ Selected Random Forest: INR 54,900
 
 Random Forest was selected based on its lower validation cost, not its test result. Its test recall of 0.718 and F1 of 0.607 meet the assignment requirements. Its test cost is approximately 55.6% lower than the cost of taking no retention action.
 
-###  ## Task 7: Explain, Persist and Score
+###  Task 7: Explain, Persist and Score
 
 1. Important Features of Random Forest
 
@@ -509,6 +509,12 @@ The top 5 important features are:
 0       num__tenure_months    -0.511159
 29      cat__auto_renew_No     0.288989
 10        num__n_failed_6m     0.211074
+
+support_calls_90d: More support calls are associated with higher churn likelihood.
+
+tenure_months: Longer subscriber tenure is associated with lower churn likelihood.
+
+n_failed_6m: More failed recharges are associated with higher churn likelihood.
 
 3. Saving and Loading the Model
 
