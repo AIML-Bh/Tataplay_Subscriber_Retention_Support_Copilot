@@ -542,3 +542,102 @@ Results:
 3. Test data:Used only for final model evaluation and generating test scores.
 
 No imputer, scaler or encoder was fitted using test rows. The threshold search was performed using validation data only. Test data was not used for model training, preprocessing or threshold selection.
+
+
+###  Part C — Segments, Spend Model and Revenue at Risk 
+
+Task 1:Cluster with K-means:
+K-means clustering was performed using the following three features:
+- tenure_months
+- hours_watched_per_week
+- monthly_recharge_inr
+StandardScaler was used to standardise the features.
+
+K values from 2 to 8 were tested using KMeans with n_init=10 and random_state=42.
+
+Results:
+K	Inertia	Silhouette Score
+2	3728.219	0.420
+3	2812.958	0.346
+4	2193.933	0.340
+5	1781.092	0.343
+6	1502.476	0.344
+7	1292.830	0.364
+8	1191.417	0.336K=4 was selected based on the elbow method, silhouette scores and business interpretation.
+
+As K increases, inertia decreases because more clusters allow subscribers to be closer to their cluster centres. K=2 has the highest silhouette score because its two groups are better separated, but this does not provide enough detail for business segmentation. Therefore, K=4 was selected using the elbow method, silhouette scores and business interpretability.
+
+Task2: Profile, name and assign:
+Four segments were created using K=4.
+
+Segment Profile:
+Segment ID	Subscribers	Mean Tenure	Mean Weekly Hours	Mean Monthly Recharge	Churn Rate
+0	593	23.58	7.08	301.33	22%
+1	543	34.16	22.24	559.73	13%
+2	480	34.20	33.64	942.32	11%
+3	784	6.32	14.85	513.51	33%Segment Names and Actions:
+- Light Viewers: Offer suitable plan upgrades.
+- Loyal Regular Viewers: Encourage continued subscription.
+- Premium: Provide premium retention benefits.
+- At-Risk: Prioritise retention outreach.
+Premium has the highest average monthly recharge of INR 942.32. At-Risk has the highest churn rate of 33%.
+
+A new subscriber with tenure 4 months, 15 weekly viewing hours and monthly recharge INR 520 was assigned to the At-Risk segment. The nearest centroid distance was 0.1529. The K-means prediction also returned segment 3, confirming the manual calculation.
+
+The segment assignments were saved in outputs/segments.csv with 2400 rows.
+
+Task 3: Collinearity, and a spend model with Ridge and Lasso
+a) Correlation Analysis
+
+The following feature pairs had absolute correlation above 0.9:
+- hours_watched_per_week and hd_hours_per_week: 0.979
+- hours_watched_per_week and sports_hours_per_week: 0.947
+- hours_watched_per_week and channels_watched: 0.938
+- hd_hours_per_week and sports_hours_per_week: 0.927
+- hd_hours_per_week and channels_watched: 0.921
+The correlation between sports_hours_per_week and channels_watched was 0.891, which is below the 0.9 threshold.
+
+b) Spend Prediction Models
+
+Only subscribers who did not churn were used to train the spend prediction models.
+
+The target variable was next_cycle_recharge_inr. Seven input features were used.
+
+The data was split into 1508 training rows and 378 testing rows.
+
+StandardScaler was used in the model pipelines. Ridge and Lasso alpha values were selected using 5-fold GridSearchCV with R2 scoring.
+
+Results:
+Model	Best Alpha	CV R2	Test R2	MAE	RMSE
+Linear Regression	Not applicable	0.9941	0.993	20.16	24.70
+Ridge Regression	0.01	0.9941	0.993	20.16	24.70
+Lasso Regression	0.1	0.9941	0.993	20.11	24.65c) Lasso Zero Coefficients
+
+Lasso reduced the coefficients of the following features to zero:
+- tenure_months
+- hours_watched_per_week
+- channels_watched
+These features have overlapping information with other features. Lasso removes their contribution while keeping the other useful features in the model.
+
+d) Coefficient Stability
+
+Five different 80% samples of the training data were used to check coefficient stability.
+
+Results:
+- Linear Regression standard deviation: 1.9451
+- Ridge Regression standard deviation: 0.8955
+Ridge Regression has a lower standard deviation than Linear Regression. This means its coefficient for hours_watched_per_week changes less across the five samples, so Ridge gives a more stable coefficient.
+
+Task 4: Revenue at risk:
+The best Ridge model was used to predict next-cycle recharge amounts for all 480 Part B test subscribers, including subscribers who churned.
+
+Revenue at risk was calculated using churn probability multiplied by predicted next-cycle recharge.
+
+The top 15 subscribers were selected and saved in outputs/retention_priority.csv.
+
+Results:
+- Subscribers in priority list: 15
+- Total revenue at risk: INR 8,716.53
+- Actually churned subscribers: 15
+The priority list was created using test-set subscribers whose outcomes were already known. It illustrates the revenue-at-risk method and is not a forward-looking evaluation.
+
