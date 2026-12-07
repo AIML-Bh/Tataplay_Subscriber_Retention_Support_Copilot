@@ -1,4 +1,19 @@
 Tata Play Subscriber Retention & Support Copilot
+
+## Overview
+
+This project uses subscriber and recharge data to study customer churn and support operations. It includes data cleaning, SQL analysis, churn prediction, subscriber segmentation, spend prediction, policy retrieval and a retention support copilot.
+
+## Reproduce
+
+1. Clone the public GitHub repository.
+2. Open the project folder in VS Code.
+3. Create and activate a Python 3.12 virtual environment.
+4. Install the required packages using 'pip install -r requirements.txt'.
+5. Run the project scripts from the project folder.
+
+The supplied data generation script is 'generate_data.py'. The project uses the generated data files in the 'data' folder.
+
 ## Part A-Data Foundation : Audit, Clean, Store, Query
 Audit the Raw Tables:
 The dataset contains two main tables: subscribers.csv and recharges.csv.
@@ -544,7 +559,7 @@ Results:
 No imputer, scaler or encoder was fitted using test rows. The threshold search was performed using validation data only. Test data was not used for model training, preprocessing or threshold selection.
 
 
-###  Part C — Segments, Spend Model and Revenue at Risk 
+##  Part C — Segments, Spend Model and Revenue at Risk 
 
 Task 1:Cluster with K-means:
 K-means clustering was performed using the following three features:
