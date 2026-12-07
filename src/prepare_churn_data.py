@@ -1,3 +1,4 @@
+
 import pandas as pd
 from pathlib import Path
 from datetime import datetime
@@ -10,42 +11,38 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, f1_score
 from sklearn.model_selection import StratifiedKFold, GridSearchCV
 import joblib
+from features import build_recharge_features
 
 
-subscribers = pd.read_csv("data/clean/subscribers.csv")    #Get the cleaned datasets 
+subscribers = pd.read_csv("data/clean/subscribers.csv")
 recharges = pd.read_csv("data/clean/recharges.csv")
 
-print("Subscribers shape: ",subscribers.shape)
+print("Subscribers shape: ", subscribers.shape)
 
 # Convert recharge_date into datetime format
 recharges["recharge_date"] = pd.to_datetime(recharges["recharge_date"])
 
 report_date = pd.to_datetime("2026-03-31")
 
-
 # Keep records up to 31 March 2026
 recharges = recharges[recharges["recharge_date"] <= report_date]
 
-# Count successful recharges
-n_success_6m = recharges[recharges["status"] == "success"].groupby("subscriber_id").size()
-
-# Count failed recharges
-n_failed_6m = recharges[recharges["status"] == "failed"].groupby("subscriber_id").size()
-
-recency_days = ( report_date - recharges[recharges["status"] == "success"].groupby("subscriber_id")["recharge_date"].max()).dt.days
-
-#join computed recharge features to the subscriber dataset
-subscribers["n_success_6m"] = subscribers["subscriber_id"].map(n_success_6m).fillna(0)
-subscribers["n_failed_6m"] = subscribers["subscriber_id"].map(n_failed_6m).fillna(0)
-subscribers["recency_days"] = subscribers["subscriber_id"].map(recency_days)
+# Use the shared function to build recharge features
+subscribers = build_recharge_features(
+    subscribers,
+    recharges,
+    report_date=report_date
+)
 
 # Check the missing recency values
 print("Missing recency_days:", subscribers["recency_days"].isna().sum())
 
-print("After joining the computed features, the shape is: ",subscribers.shape)
+print("After joining the computed features, the shape is: ", subscribers.shape)
 
 # Check subscribers who have no recharge records
-subscribers_without_recharge = subscribers[~subscribers["subscriber_id"].isin(recharges["subscriber_id"])]
+subscribers_without_recharge = subscribers[
+    ~subscribers["subscriber_id"].isin(recharges["subscriber_id"])
+]
 
 print("Subscribers with no recharge records:", len(subscribers_without_recharge))
 print("All successful recharge counts are zero:", (subscribers_without_recharge["n_success_6m"] == 0).all())
@@ -72,6 +69,7 @@ categorical_features = [
     "payment_mode",
     "auto_renew"
 ]
+
 features = numeric_features + categorical_features
 X = subscribers[features]
 y = subscribers["churned"]
@@ -85,28 +83,31 @@ leakage_columns = [
 X_with_leakage = subscribers[features + leakage_columns]
 
 # First split: separate the test set
-
-X_train_val, X_test, y_train_val, y_test = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)
+X_train_val, X_test, y_train_val, y_test = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=42
+)
 
 # Second split: separate training and validation sets
-
-X_train, X_val, y_train, y_val = train_test_split( X_train_val,y_train_val,test_size=0.25,stratify=y_train_val,random_state=42)
+X_train, X_val, y_train, y_val = train_test_split(
+    X_train_val,
+    y_train_val,
+    test_size=0.25,
+    stratify=y_train_val,
+    random_state=42
+)
 
 # Display the number of subscribers in each set
 print("Training rows:", len(X_train))
 print("Validation rows:", len(X_val))
 print("Test rows:", len(X_test))
 
-
 # Display the number of churners in each set
-
 print("Training churners:", y_train.sum())
 print("Validation churners:", y_val.sum())
 print("Test churners:", y_test.sum())
 
 # Define the leakage columns
 numeric_leakage = ["next_cycle_recharge_inr"]
-
 categorical_leakage = ["closure_request_logged"]
 
 # Combine the numeric and categorical leakage features
@@ -114,23 +115,35 @@ all_numeric = numeric_features + numeric_leakage
 all_categorical = categorical_features + categorical_leakage
 
 # Preprocessing for numeric features
-numeric_preprocessing = Pipeline(steps=[("imputer", SimpleImputer(strategy="median")),("scaler", StandardScaler())])
+numeric_preprocessing = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler())
+])
 
 # Preprocessing for categorical features
-categorical_preprocessing = Pipeline(steps=[("imputer", SimpleImputer(strategy="most_frequent")), ("encoder", OneHotEncoder(handle_unknown="ignore"))])
+categorical_preprocessing = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="most_frequent")),
+    ("encoder", OneHotEncoder(handle_unknown="ignore"))
+])
 
 # Combine both preprocessing steps
-preprocessor = ColumnTransformer(transformers=[("num", numeric_preprocessing, all_numeric),("cat", categorical_preprocessing, all_categorical)])
+preprocessor = ColumnTransformer(transformers=[
+    ("num", numeric_preprocessing, all_numeric),
+    ("cat", categorical_preprocessing, all_categorical)
+])
 
 # Select training and validation data with leakage columns
 X_train_leak = X_with_leakage.loc[X_train.index]
 X_val_leak = X_with_leakage.loc[X_val.index]
 
 # Create the Random Forest model
-rf_model = RandomForestClassifier(n_estimators=100,random_state=42)
+rf_model = RandomForestClassifier(n_estimators=100, random_state=42)
 
 # Combine preprocessing and the Random Forest model
-rf_pipeline = Pipeline(steps=[("preprocessor", preprocessor),("model", rf_model)])
+rf_pipeline = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("model", rf_model)
+])
 
 # Train the model using training data
 rf_pipeline.fit(X_train_leak, y_train)
@@ -150,29 +163,39 @@ print("Validation accuracy:", round(accuracy_leak, 3))
 print("Validation churn F1:", round(f1_leak, 3))
 
 # Preprocessing without leakage
-numeric_preprocessing_clean = Pipeline(steps=[("imputer", SimpleImputer(strategy="median")),("scaler", StandardScaler())])
+numeric_preprocessing_clean = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler())
+])
 
-categorical_preprocessing_clean = Pipeline(steps=[ ("imputer", SimpleImputer(strategy="most_frequent")),
-("encoder", OneHotEncoder(handle_unknown="ignore"))])
+categorical_preprocessing_clean = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="most_frequent")),
+    ("encoder", OneHotEncoder(handle_unknown="ignore"))
+])
 
-preprocessor_clean = ColumnTransformer( transformers=[("num", numeric_preprocessing_clean, numeric_features),("cat", categorical_preprocessing_clean, categorical_features)])
+preprocessor_clean = ColumnTransformer(transformers=[
+    ("num", numeric_preprocessing_clean, numeric_features),
+    ("cat", categorical_preprocessing_clean, categorical_features)
+])
 
 # Select the permitted training and validation features
 X_train_clean = X_train[numeric_features + categorical_features]
 X_val_clean = X_val[numeric_features + categorical_features]
 
 # Create the Random Forest model without leakage
-rf_model_clean = RandomForestClassifier(n_estimators=100,random_state=42)
+rf_model_clean = RandomForestClassifier(n_estimators=100, random_state=42)
 
 # Create the pipeline
-rf_pipeline_clean = Pipeline(steps=[("preprocessor", preprocessor_clean), ("model", rf_model_clean)])
+rf_pipeline_clean = Pipeline(steps=[
+    ("preprocessor", preprocessor_clean),
+    ("model", rf_model_clean)
+])
 
 # Train using permitted features only
 rf_pipeline_clean.fit(X_train_clean, y_train)
 
 # Inspect the preprocessing output
 preprocessor_fitted = rf_pipeline_clean.named_steps["preprocessor"]
-
 transformed_train = preprocessor_fitted.transform(X_train_clean)
 
 print("Transformed training shape:", transformed_train.shape)
@@ -204,12 +227,9 @@ print("Transformed training shape:", transformed_train.shape)
 # Display the total number of output columns
 print("Number of output features:", len(preprocessor_fitted.get_feature_names_out()))
 
-
 # Find the learned median age
 numeric_pipeline = preprocessor_fitted.named_transformers_["num"]
-
 imputer = numeric_pipeline.named_steps["imputer"]
-
 age_position = numeric_features.index("age")
 
 print("Learned median age:", imputer.statistics_[age_position])
@@ -230,7 +250,6 @@ print("Full-data mean tenure:", subscribers["tenure_months"].mean())
 print("Missing values after preprocessing:", pd.isna(transformed_train).sum())
 
 # Task 4: Majority class baseline
-
 y_val_pred_baseline = [0] * len(y_val)
 
 baseline_accuracy = accuracy_score(y_val, y_val_pred_baseline)
@@ -292,7 +311,6 @@ print("Decision Tree training accuracy:", round(tree_train_accuracy, 3))
 print("Decision Tree validation churn F1:", round(tree_val_f1, 3))
 
 # Random Forest model
-
 random_forest = RandomForestClassifier(
     n_estimators=100,
     random_state=42
@@ -318,7 +336,6 @@ print("Random Forest training accuracy:", round(rf_train_accuracy, 3))
 print("Random Forest validation churn F1:", round(rf_val_f1, 3))
 
 # Decision Tree max_depth experiment
-
 for depth in range(1, 11):
 
     tree = DecisionTreeClassifier(
@@ -347,7 +364,6 @@ for depth in range(1, 11):
 
 
 # Task 5: Logistic Regression cross-validation
-
 logistic_cv_pipeline = Pipeline(steps=[
     ("preprocessor", preprocessor_clean),
     ("model", LogisticRegression(max_iter=1000))
@@ -363,6 +379,7 @@ cross_validation = StratifiedKFold(
     shuffle=True,
     random_state=42
 )
+
 # Set up GridSearchCV for Logistic Regression
 logistic_grid_search = GridSearchCV(
     estimator=logistic_cv_pipeline,
@@ -379,11 +396,15 @@ print("Logistic Regression best parameters:", logistic_grid_search.best_params_)
 print("Logistic Regression best mean CV F1:", round(logistic_grid_search.best_score_, 3))
 print(
     "Logistic Regression CV F1 standard deviation:",
-    round(logistic_grid_search.cv_results_["std_test_score"][logistic_grid_search.best_index_], 3)
+    round(
+        logistic_grid_search.cv_results_["std_test_score"][
+            logistic_grid_search.best_index_
+        ],
+        3
+    )
 )
 
 # Task 5: Random Forest cross-validation
-
 rf_cv_pipeline = Pipeline(steps=[
     ("preprocessor", preprocessor_clean),
     ("model", RandomForestClassifier(random_state=42))
@@ -404,29 +425,34 @@ rf_grid_search = GridSearchCV(
 )
 
 print("Starting Random Forest GridSearchCV...")
+
 # Train Random Forest using five-fold cross-validation
 rf_grid_search.fit(X_train_clean, y_train)
 
 print("Random Forest GridSearchCV completed.")
-
 print("Random Forest best parameters:", rf_grid_search.best_params_)
-
 print("Random Forest best mean CV F1:", round(rf_grid_search.best_score_, 3))
 print(
     "Random Forest CV F1 standard deviation:",
-    round(rf_grid_search.cv_results_["std_test_score"][rf_grid_search.best_index_], 3)
+    round(
+        rf_grid_search.cv_results_["std_test_score"][
+            rf_grid_search.best_index_
+        ],
+        3
+    )
 )
 
 # Task 6: Find the best threshold using validation data
-
 import numpy as np
 
-thresholds = [round(float(value), 2) for value in np.arange(0.10, 0.91, 0.05)]
+thresholds = [
+    round(float(value), 2)
+    for value in np.arange(0.10, 0.91, 0.05)
+]
 
 print("Thresholds to test:", thresholds)
 
 # Get churn probabilities for validation data
-
 best_logistic_model = logistic_grid_search.best_estimator_
 best_rf_model = rf_grid_search.best_estimator_
 
@@ -436,9 +462,7 @@ rf_val_probabilities = best_rf_model.predict_proba(X_val_clean)[:, 1]
 print("Logistic validation probabilities:", len(logistic_val_probabilities))
 print("Random Forest validation probabilities:", len(rf_val_probabilities))
 
-
 # Calculate business cost for each threshold
-
 for threshold in thresholds:
     logistic_predictions = (logistic_val_probabilities >= threshold).astype(int)
     rf_predictions = (rf_val_probabilities >= threshold).astype(int)
@@ -458,9 +482,7 @@ for threshold in thresholds:
         "| Random Forest cost: INR", rf_cost
     )
 
-
 # Get churn probabilities for test data
-
 logistic_test_probabilities = best_logistic_model.predict_proba(X_test[features])[:, 1]
 rf_test_probabilities = best_rf_model.predict_proba(X_test[features])[:, 1]
 
@@ -468,7 +490,6 @@ print("Logistic test probabilities:", len(logistic_test_probabilities))
 print("Random Forest test probabilities:", len(rf_test_probabilities))
 
 # Apply the selected thresholds to test probabilities
-
 logistic_test_predictions = (
     logistic_test_probabilities >= 0.20
 ).astype(int)
@@ -481,7 +502,6 @@ print("Logistic test predictions:", len(logistic_test_predictions))
 print("Random Forest test predictions:", len(rf_test_predictions))
 
 # Calculate confusion matrices for test data
-
 from sklearn.metrics import confusion_matrix
 
 logistic_cm = confusion_matrix(y_test, logistic_test_predictions)
@@ -503,7 +523,6 @@ print("FN:", rf_fn)
 print("TP:", rf_tp)
 
 # Calculate test performance metrics
-
 from sklearn.metrics import precision_score, recall_score, f1_score
 
 logistic_precision_test = precision_score(y_test, logistic_test_predictions)
@@ -515,7 +534,6 @@ rf_recall_test = recall_score(y_test, rf_test_predictions)
 rf_f1_test = f1_score(y_test, rf_test_predictions)
 
 # Calculate business cost
-
 logistic_test_cost = (logistic_fn * 1200) + (logistic_fp * 300)
 rf_test_cost = (rf_fn * 1200) + (rf_fp * 300)
 
@@ -532,7 +550,6 @@ print("F1:", round(rf_f1_test, 3))
 print("Business cost: INR", rf_test_cost)
 
 # Task 7: Explain the selected Random Forest model
-
 selected_model = rf_grid_search.best_estimator_
 
 # Get the trained Random Forest model
@@ -560,7 +577,6 @@ print("Top 5 Random Forest features:")
 print(importance_table.head(5))
 
 # Get the best Logistic Regression model
-
 best_logistic_model = logistic_grid_search.best_estimator_
 
 # Get the trained Logistic Regression model
@@ -594,7 +610,6 @@ print("Top Logistic Regression coefficients:")
 print(coefficient_table.head(10))
 
 # Display selected Logistic Regression coefficients with their signs
-
 selected_features = [
     "num__support_calls_90d",
     "num__tenure_months",
@@ -611,7 +626,6 @@ print(
 )
 
 # Save the selected Random Forest model
-
 selected_model = rf_grid_search.best_estimator_
 
 joblib.dump(selected_model, "outputs/churn_model.joblib")
@@ -619,11 +633,9 @@ joblib.dump(selected_model, "outputs/churn_model.joblib")
 print("Selected Random Forest model saved successfully.")
 
 # Load the saved Random Forest model
-
 loaded_model = joblib.load("outputs/churn_model.joblib")
 
 # Compare predictions before and after loading
-
 original_predictions = (
     selected_model.predict_proba(X_test)[:, 1] >= 0.30
 ).astype(int)
@@ -638,9 +650,7 @@ print(
 )
 
 # Create test scores for all test subscribers
-
 churn_probability = loaded_model.predict_proba(X_test)[:, 1]
-
 churned = (churn_probability >= 0.30).astype(int)
 
 test_scores = pd.DataFrame({
